@@ -8,6 +8,8 @@
   <license>MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>ament_cmake_python</buildtool_depend>
+  <exec_depend>rcl_interfaces</exec_depend>
 
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
@@ -40,7 +42,6 @@
 	<exec_depend>nodding_lidar</exec_depend>
 	<exec_depend>ground_segmentation_ros2</exec_depend>
 	<exec_depend>coverage</exec_depend>
-	<exec_depend>ble_server</exec_depend>
 	<exec_depend>nav2_bringup</exec_depend>
 	<exec_depend>dwb_core</exec_depend>
 	<exec_depend>opennav_coverage</exec_depend>

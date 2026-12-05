@@ -24,7 +24,7 @@ public:
     GroundSegmentationParams p;
     p.n_bins = declare_parameter("n_bins", 80);
     p.n_segments = declare_parameter("n_segments", 180);
-    p.n_threads = declare_parameter("n_threads", 4);
+    p.n_threads = declare_parameter("n_threads", 1);
     const double r_min = declare_parameter("r_min", 0.2);
     const double r_max = declare_parameter("r_max", 10.0);
     const double fit_error = declare_parameter("max_fit_error", 0.05);
@@ -37,9 +37,14 @@ public:
     p.max_start_height = declare_parameter("max_start_height", 0.2);
     p.line_search_angle = declare_parameter("line_search_angle", 0.1);
     if (p.n_bins <= 0 || p.n_segments <= 0 || p.n_threads <= 0 ||
-        p.n_threads > p.n_segments || !std::isfinite(r_min) || !std::isfinite(r_max) ||
+        !std::isfinite(r_min) || !std::isfinite(r_max) ||
         r_min < 0 || r_max <= r_min) {
       throw std::invalid_argument("Invalid Linefit bins, threads or range");
+    }
+    // 依存実装の並列分割は点数・方位区間数の余りを処理しない。
+    // 全点を分類するため、このラッパーは1スレッドに限定する。
+    if (p.n_threads != 1) {
+      throw std::invalid_argument("Linefit requires n_threads=1 to classify every point");
     }
     for (double value : {fit_error, p.max_dist_to_line, p.sensor_height, p.min_slope,
         p.max_slope, p.long_threshold, p.max_long_height, p.max_start_height,

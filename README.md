@@ -5,6 +5,15 @@ Gazebo Harmonic 上で、固定 LiDAR の 2D 地図作成とナビゲーショ�
 
 ## 起動
 
+ホストでは`ws_sim`を使います。コンテナはMIRSディレクトリから次のように起動します。
+ROS非依存ロジックと必要な外部依存をリンク参照し、ノード・launch・設定とビルド成果物は`ws_sim`で管理します。
+
+```bash
+cd ws_real/container/jazzy
+docker compose up -d ros-simulation
+docker compose exec ros-simulation bash
+```
+
 Jazzy コンテナ内で `package.xml` の依存を rosdep でインストールしてから、
 ワークスペースをビルドし、環境を読み込みます。
 
@@ -48,7 +57,8 @@ Gazebo は ROS Domain ID `91` で起動します。実機ファームウェア�
 共通APIはFoxglove Bridgeも起動します。ホスト側のFoxgloveから
 `ws://localhost:8766` に接続すると、同じDomainの地図、診断、経路を表示できます。
 Bridgeを別端末で重複起動する必要はありません。
-Gazeboの外から `ros2 topic` などで確認するときは、別ターミナルで次を実行します。
+ROS操作はホスト側ではなく、`docker compose exec ros-simulation bash`で開いた
+別のコンテナ端末で行います。simはホストのDDSネットワークを共有しません。
 
 ```bash
 export ROS_DOMAIN_ID=91
@@ -63,40 +73,31 @@ ros2 topic echo /tf --once
 起動構成のレビューと共有資源の制約は [STACK_ISOLATION_REVIEW.md](docs/STACK_ISOLATION_REVIEW.md) を参照してください。
 
 ナビゲーションとカバレッジを起動する前に、同じ次元の SLAM モードで地図を
-保存してください。既定のGazeboデータベースは `~/ws/maps/simulation/mirs_gazebo_2d.db` と
-`~/ws/maps/simulation/mirs_gazebo_3d.db` です。実機用データベースとは別です。
+保存してください。既定のGazeboデータベースは インストール先のワークスペース内の
+`maps/simulation/mirs_gazebo_2d.db` と `maps/simulation/mirs_gazebo_3d.db` です。実機用データベースとは別です。
 3D ナビゲーションでは RTAB-Map の 3D 地図で
 自己位置を推定し、Nav2 は RTAB-Map が出す 2D 占有格子 `/map` で経路を
 計画します。カバレッジも同じ自己位置推定と Nav2 を使用します。
-スマホアプリのBLE JSONは、実機と同じ `ble_receiver_node` が受信して
-`/cleaning_zone` と `/initialpose` に変換します。`/cleaning_zone` は
-`coverage_bridge` がカバレッジのアクションへ渡します。
+清掃範囲は`/cleaning_zone`へPolygonStampedとして入力し、
+`coverage_bridge`が清掃アクションへ渡します。BLEと機器接続は含みません。
 
 ### 保存済み3D地図でカバレッジを試す
 
 `coverage_3d.launch.py` は `nav_3d` と同じ RTAB-Map DB による自己位置推定、
-Nav2、OpenNav Coverage の `coverage_server`、BLE受信、
+Nav2、OpenNav Coverage の `coverage_server`、
 `coverage_bridge` をまとめて
 起動します。2D/3Dのcoverage入口launchがcoverageパッケージの
 `coverage.launch.py`をincludeします。実機ハードウェアとRVizの重複起動は
 無効にし、Nav2とcoverage serverには同じシミュレーション用パラメータを渡します。
-BLE receiverは`ble_server`のlaunch API経由でcoverage側が起動します。
 `/cleaning_zone`を受け取った`coverage_bridge`がNav2の
 `navigate_complete_coverage`アクションへ送信し、Fields2Coverによる経路生成と
 Nav2の経路追従につなぎます。
 SLAMを終了してDBへの書き込みを終えてから、保存したDBを指定してください。
-スマホからは実機と同じ `initial_pose` と `cleaning_zone` のJSONを送信します。
-BLE受信は既定で無効です。スマホから受信するときだけ `enable_ble:=true` を付けます。
-BluetoothアダプターとBlueZはROS_DOMAIN_IDでは分離されないため、実機側のBLE受信とは同時起動しないでください。
-この3Dカバレッジ入口は既定で `/home/developer/ws/maps/simulation/mirs_gazebo_3d.db` を読み込みます。
-RTAB-Mapの初期位置は既定で地図座標の原点 `(0, 0, 0)`、姿勢 `(0, 0, 0)`
-として渡します。保存DBの最後の位置から再開したい場合は
-`rtabmap_initial_pose:=''` を指定します。
+清掃範囲の入力はシミュレーション用コンテナ内のROS端末から行います。
+RTAB-Mapの初期姿勢は既定で地図原点の`0 0 0 0 0 0`です。
+保存DBの最後の位置から再開する場合は`rtabmap_initial_pose:=''`を指定します。
 
-BLE受信にはホストで稼働するBlueZと、コンテナからのシステムD-Busアクセスが
-必要です。`ws/container/jazzy/docker-compose.yml` は `/run/dbus` を読み取り専用で
-共有し、Dockerfileに `python3-dbus-fast` を追加しています。変更後は
-コンテナを再ビルドしてください。
+
 
 ```bash
 ros2 launch simulation coverage_3d.launch.py
@@ -111,8 +112,7 @@ ros2 launch simulation coverage_3d.launch.py
 ```bash
 export ROS_DOMAIN_ID=91
 source /home/developer/ws/install/setup.bash
-ros2 launch coverage coverage.launch.py use_sim_time:=true \
-  enable_mirs:=false enable_ble:=true use_rviz:=false \
+ros2 launch coverage coverage.launch.py use_rviz:=false \
   nav2_params_file:=/home/developer/ws/install/simulation/share/simulation/config/nodding_nav2.yaml
 ```
 
@@ -185,7 +185,7 @@ ros2 topic pub --once /cleaning_zone geometry_msgs/msg/PolygonStamped \
 SLAM ではキーボード操作用の xterm を別ウィンドウで開き、
 `teleop_twist_keyboard` が `/cmd_vel` を出します。xterm が起動できない場合は
 launch 端末に表示されるエラーを確認してください。
-コンテナへは `docker compose exec -it ros bash` のように対話端末で入ります。
+コンテナへは `docker compose exec -it ros-simulation bash` のように対話端末で入ります。
 共通APIの`simulation_launch.py`はSLAM/Nav2を既定では起動しません。
 Coverageは専用の入口launchがcoverageパッケージをincludeします。
 全モードで RTAB-Map Viz と RViz が開きます。
@@ -195,9 +195,9 @@ Coverageは専用の入口launchがcoverageパッケージをincludeします。
 xterm のウィンドウが出ない場合は、Jazzy のコンテナを再ビルドしてから確認します。
 
 ```bash
-cd ws/container/jazzy
-docker compose up -d --build
-docker compose exec -it ros bash
+cd ws_real/container/jazzy
+docker compose up -d --build ros-simulation
+docker compose exec -it ros-simulation bash
 command -v xterm
 printf 'DISPLAY=%s XAUTHORITY=%s\n' "$DISPLAY" "$XAUTHORITY"
 xterm -T test -e bash -lc 'echo opened; read'
@@ -281,7 +281,6 @@ ros2 launch simulation nav_3d.launch.py database_path:=/home/developer/.ros/fiel
 | `enable_gazebo`, `enable_robot`, `enable_bridge` | `true` | シミュレーション基盤 |
 | `enable_foxglove_bridge` | `true` | Foxglove WebSocket Bridgeを起動 |
 | `foxglove_address`, `foxglove_port` | `0.0.0.0`, `8766` | Foxglove接続の待受先 |
-| `enable_ble` | coverage入口: `false` | Coverage入力用BLE受信ノード |
 | `enable_ground_segmentation` | `false` | 3D 点群の地面分類 |
 | `icp_min_height` | `0.5` m | 高さフィルタの段階別診断に使う最小高さ。3D地図作成・走行では使わない |
 | `wheel_linear_velocity_variance` | `0.04` | 車輪速度の融合共分散 [m²/s²] |
@@ -471,7 +470,7 @@ ros2 topic echo /nodding_lidar/motion_cloud/diagnostics --once
 ## Linefitによる地面分離
 
 Linefitは方位ごとの距離・高さの断面で地面線を求めます。
-外部ライブラリはパッケージ内の`dependencies.repos`のコミットに固定し、`ws/deps/linefit`へ取得します。
+外部ライブラリはパッケージ内の`dependencies.repos`のコミットに固定し、`ws_sim/deps/linefit`へ取得します。
 `deps/COLCON_IGNORE`は通常の全体ビルドで外部ROSラッパーまで探索しないためのものです。
 公開ROSラッパーにはROS 1由来の依存が残るため、simulationのCMakeで本体ソースを静的ライブラリとしてビルドし、
 ROS 2の入出力はsimulationの`linefit_ground_filter`が担当します。外部ソースは変更しません。
@@ -580,7 +579,11 @@ IMUの非有限値、無効な姿勢、利用不可フラグ（共分散先頭�
 
 ## 地図の保存場所
 
-運用地図はパッケージの外の`ws/maps/simulation/`へ保存します。
+運用地図はインストール先と同じワークスペースの`maps/simulation/`へ保存します。
+ホストでは`ws_sim/maps/simulation/`、標準コンテナでは`/home/developer/ws/maps/simulation/`です。
+`MIRS_SIM_MAP_DIR`を設定すると、各入口の既定の地図・GLIM保存先をまとめて変更できます。
+`database_path`と`dump_path`を明示した場合は、それぞれの引数が優先されます。
+colcon以外の配置では`MIRS_SIM_MAP_DIR`を明示してください。
 通常のSLAMとcoverageはともに`mirs_gazebo_3d.db`、Linefitは`forest_linefit_3d.db`を既定にします。
 別名で保存する場合は、SLAMとcoverageの両方へ同じ`database_path`を指定してください。
 SLAM起動時は指定DBを削除して作り直すため、残したいDBとは別名を指定します。
@@ -601,3 +604,27 @@ rosdep install --from-paths src --ignore-src --rosdistro jazzy -r -y
 
 PPAの登録方法: https://koide3.github.io/glim/installation.html
 ローカル定義だけではaptの配布元は登録されません。
+
+
+## 入力と起動設定の検証
+
+`scan_to_cloud`とGSeg3Dの時計はlaunch側でシミュレーション時刻に固定します。
+差替え用YAMLで`use_sim_time`を指定する必要はありません。
+
+首振りの`amplitude_deg`は有限の0〜20 deg、`period_sec`は有限の正の値[s]が必要です。
+初期値が不正なら起動を中断し、実行中の不正なパラメータ変更は拒否します。
+振幅上限はURDFの首振り関節の可動範囲に対応します。
+高さフィルタは有限の高さ[m]を要求し、点群のフィールド・stride・バッファ長が
+整合しない入力はログを出して破棄します。
+
+Linefitの`n_threads`は1に限定します。固定取得する依存実装の並列処理が
+点数・方位区間数の余りを処理しないためです。全点を分類するための制約であり、
+処理速度は実行環境で確認してください。
+
+3Dのlocal/globalコストマップは、分類済みの蓄積障害物点群を登録に使います。
+空き領域の消去には地面点を含む単発の`/points`を使い、計測時刻の`laser`を
+観測原点に指定します。蓄積点群は消去に使用しません。
+蓄積窓に残る障害物が登録される間は、障害物の移動後も更新が遅れる場合があります。
+
+simulationのテストはシミュレーションの清掃入口のlaunch展開を検査します。
+実機の起動構成は実機側で検証してください。

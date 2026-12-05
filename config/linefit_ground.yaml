@@ -6,7 +6,8 @@ linefit_ground_filter:
     r_max: 10.0               # 水平距離の上限 [m]
     n_bins: 80                # 距離方向の分割数
     n_segments: 180           # 方位方向の分割数
-    n_threads: 4
+    # 全点・全方位を処理するため1に固定する。
+    n_threads: 1
     max_dist_to_line: 0.05    # 地面線からの高さ差 [m]
     min_slope: 0.0            # 線の傾きの絶対値（高さ差/水平距離）
     max_slope: 0.21256        # tan(12 deg)。角度[rad]そのものではない。

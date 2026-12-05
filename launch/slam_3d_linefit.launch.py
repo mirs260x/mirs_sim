@@ -1,5 +1,7 @@
 """首振りLiDARの蓄積点群をLinefitで地面分離し、RTAB-Mapの3D地図を作成する。"""
 
+from simulation.paths import map_path
+
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -12,7 +14,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value=''),
         DeclareLaunchArgument(
-            'database_path', default_value='/home/developer/ws/maps/simulation/forest_linefit_3d.db'),
+            'database_path', default_value=map_path('forest_linefit_3d.db')),
         DeclareLaunchArgument('linefit_config_file', default_value=PathJoinSubstitution([
             FindPackageShare('simulation'), 'config', 'linefit_ground.yaml'])),
         IncludeLaunchDescription(

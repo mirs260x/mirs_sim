@@ -1,4 +1,6 @@
-"""Gazeboで3D地図による位置推定、Nav2、BLE入力付きの清掃範囲走行を起動する。"""
+"""Gazeboで3D地図による位置推定、Nav2、清掃範囲トピック入力による走行を起動する。"""
+
+from simulation.paths import map_path
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
@@ -20,11 +22,10 @@ def generate_launch_description():
             FindPackageShare('simulation'), 'config', 'linefit_ground.yaml'])),
         DeclareLaunchArgument(
             'database_path',
-            default_value='/home/developer/ws/maps/simulation/mirs_gazebo_3d.db'),
+            default_value=map_path('mirs_gazebo_3d.db')),
         DeclareLaunchArgument(
             'rtabmap_initial_pose', default_value='0 0 0 0 0 0'),
         DeclareLaunchArgument('nav2_params_file', default_value=nav2_params),
-        DeclareLaunchArgument('enable_ble', default_value='false'),
         DeclareLaunchArgument('enable_monitor', default_value='true'),
         DeclareLaunchArgument('enable_rviz', default_value='true'),
         DeclareLaunchArgument('enable_rtabmap_viz', default_value='true'),
@@ -50,13 +51,10 @@ def generate_launch_description():
             PythonLaunchDescriptionSource(PathJoinSubstitution([
                 FindPackageShare('coverage'), 'launch', 'coverage.launch.py'])),
             launch_arguments={
-                'enable_mirs': 'false',
                 'enable_coverage_server': 'true',
                 'behavior_tree': behavior_tree,
-                'enable_ble': LaunchConfiguration('enable_ble'),
                 'enable_monitor': LaunchConfiguration('enable_monitor'),
                 'use_rviz': 'false',
-                'use_sim_time': 'true',
                 'monitor_profile': '3d',
                 'nav2_params_file': LaunchConfiguration('nav2_params_file'),
             }.items()),

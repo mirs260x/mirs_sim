@@ -7,6 +7,8 @@ endif()
 
 # find dependencies
 find_package(ament_cmake REQUIRED)
+find_package(ament_cmake_python REQUIRED)
+ament_python_install_package(${PROJECT_NAME})
 find_package(rclcpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(behaviortree_cpp REQUIRED)
@@ -23,7 +25,7 @@ find_package(Threads REQUIRED)
 set(LINEFIT_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../deps/linefit/linefit_ground_segmentation"
   CACHE PATH "Linefit library source directory")
 if(NOT EXISTS "${LINEFIT_SOURCE_DIR}/src/ground_segmentation.cc")
-  message(FATAL_ERROR "Fetch Linefit first: cd ws && vcs import deps < src/original/simulation/dependencies.repos")
+  message(FATAL_ERROR "Fetch Linefit first: cd ws_sim && vcs import deps < src/original/simulation/dependencies.repos")
 endif()
 add_library(simulation_linefit STATIC
   ${LINEFIT_SOURCE_DIR}/src/bin.cc

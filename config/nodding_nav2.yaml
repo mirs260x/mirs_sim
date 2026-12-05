@@ -254,17 +254,29 @@ local_costmap:
         z_voxels: 16
         max_obstacle_height: 2.0
         mark_threshold: 0
-        observation_sources: obstacles
+        observation_sources: obstacles clearing
         obstacles:
           topic: /ground_segmentation/obstacle_points
           data_type: PointCloud2
-          clearing: true
+          clearing: false
           marking: true
           min_obstacle_height: 0.05
           max_obstacle_height: 1.5
           raytrace_max_range: 6.0
           obstacle_max_range: 5.0
           observation_persistence: 0.5
+        # 単発点群には地面点も残る。計測時刻のlaser原点から消去する。
+        clearing:
+          topic: /points
+          sensor_frame: laser
+          data_type: PointCloud2
+          clearing: true
+          marking: false
+          min_obstacle_height: -10.0
+          max_obstacle_height: 10.0
+          raytrace_max_range: 6.0
+          raytrace_min_range: 0.0
+          observation_persistence: 0.0
       static_layer:
         plugin: nav2_costmap_2d::StaticLayer
         map_subscribe_transient_local: true
@@ -286,17 +298,29 @@ global_costmap:
       obstacle_layer:
         plugin: nav2_costmap_2d::ObstacleLayer
         enabled: true
-        observation_sources: obstacles
+        observation_sources: obstacles clearing
         obstacles:
           topic: /ground_segmentation/obstacle_points
           data_type: PointCloud2
-          clearing: true
+          clearing: false
           marking: true
           min_obstacle_height: 0.05
           max_obstacle_height: 1.5
           raytrace_max_range: 6.0
           obstacle_max_range: 5.0
           observation_persistence: 0.5
+        # 単発点群には地面点も残る。計測時刻のlaser原点から消去する。
+        clearing:
+          topic: /points
+          sensor_frame: laser
+          data_type: PointCloud2
+          clearing: true
+          marking: false
+          min_obstacle_height: -10.0
+          max_obstacle_height: 10.0
+          raytrace_max_range: 6.0
+          raytrace_min_range: 0.0
+          observation_persistence: 0.0
       static_layer:
         plugin: nav2_costmap_2d::StaticLayer
         map_subscribe_transient_local: true

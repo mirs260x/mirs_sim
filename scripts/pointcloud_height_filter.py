@@ -10,7 +10,10 @@ from sensor_msgs.msg import PointCloud2, PointField
 
 
 class PointCloudHeightFilter(Node):
+    """base_link点群を高さ[m]で選別する。形式不正の入力は破棄する。"""
+
     def __init__(self):
+        """有限の高さ設定を読み、点群の購読と配信を開始する。"""
         super().__init__('pointcloud_height_filter')
         self.declare_parameter('input_topic', '/points')
         self.declare_parameter('output_topic', '/points_icp_filtered')
@@ -20,6 +23,8 @@ class PointCloudHeightFilter(Node):
         min_height = float(self.get_parameter('min_height_above_ground').value)
         base_height = float(
             self.get_parameter('base_link_height_above_ground').value)
+        if not math.isfinite(min_height) or not math.isfinite(base_height):
+            raise ValueError('height parameters must be finite [m]')
         self._min_z = min_height - base_height
 
         self._publisher = self.create_publisher(
@@ -44,6 +49,15 @@ class PointCloudHeightFilter(Node):
                 y_field.datatype != PointField.FLOAT32 or
                 z_field.datatype != PointField.FLOAT32):
             self.get_logger().error('Input cloud must contain float32 x, y, z fields')
+            return
+
+        fields = (x_field, y_field, z_field)
+        if (cloud.point_step <= 0 or
+                cloud.row_step < cloud.width * cloud.point_step or
+                len(cloud.data) != cloud.height * cloud.row_step or
+                any(field.count != 1 or field.offset < 0 or
+                    field.offset + 4 > cloud.point_step for field in fields)):
+            self.get_logger().error('Input cloud has inconsistent fields, strides or data length')
             return
 
         endian = '>' if cloud.is_bigendian else '<'

@@ -6,8 +6,11 @@ GazeboでロボットとLiDARを再現し、2D・3Dの地図作成、走行、�
 
 @section source_list ファイル一覧
 
+- simulation/__init__.py: シミュレーション起動用Pythonパッケージ。
+- simulation/paths.py: colconインストール先またはMIRS_SIM_MAP_DIRから地図保存先を決める。
+
 - docs/STACK_ISOLATION_REVIEW.md: 起動構成の競合、分離方法、検証範囲と残る制約。
-- test/test_stack_isolation.py: 機器を起動せず、実機とGazeboのlaunchを展開して分離とTF・指令経路を検証する。
+- test/test_stack_isolation.py: 機器を起動せずシミュレーションの清掃入口を展開し、実機ノードの不在、Domain、専用設定を検証する。
 
 
 - dependencies.repos: apt未配布のLinefitソースを固定コミットで取得する定義。
@@ -52,11 +55,11 @@ GazeboでロボットとLiDARを再現し、2D・3Dの地図作成、走行、�
 */
 
 /** @file launch/coverage_2d.launch.py
- * @brief Gazeboで2D地図による位置推定、Nav2、BLE入力付きの清掃範囲走行を起動する。
+ * @brief Gazeboで2D地図による位置推定、Nav2、清掃範囲トピック入力による走行を起動する。
  */
 
 /** @file launch/coverage_3d.launch.py
- * @brief Gazeboで3D地図による位置推定、Nav2、BLE入力付きの清掃範囲走行を起動する。
+ * @brief Gazeboで3D地図による位置推定、Nav2、清掃範囲トピック入力による走行を起動する。
  */
 
 /** @file launch/diagnose_3d.launch.py

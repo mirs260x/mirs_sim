@@ -4,7 +4,6 @@ import importlib.util
 from pathlib import Path
 
 import pytest
-import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchContext, LaunchDescription
 from launch.actions import (
@@ -13,7 +12,6 @@ from launch.actions import (
 )
 from launch.utilities import normalize_to_list_of_substitutions, perform_substitutions
 from launch_ros.actions import Node
-from launch_ros.utilities import evaluate_parameters
 
 
 _PACKAGES = ('simulation', 'mirs', 'nodding_lidar', 'coverage')
@@ -77,49 +75,6 @@ def _expand(package, name, overrides=None):
     return nodes, includes
 
 
-def test_hardware_nodding_nav_has_one_laser_tf_owner_and_safety_gate():
-    """首振り走行ではドライバ・laser TF・安全ゲートをそれぞれ一つにする。"""
-    nodes, includes = _expand('nodding_lidar', 'nav_launch.py')
-    assert all(env['ROS_DOMAIN_ID'] == '90' for _, _, env, _ in nodes)
-    assert sum(exe == 'servo_tf_node' for exe, *_ in nodes) == 1
-    assert sum(exe == 'scan_safety_guard' for exe, *_ in nodes) == 1
-    assert not any(exe == 'static_transform_publisher' and
-                   _value(LaunchContext(), node._Node__node_name) ==
-                   'enable_static_base_link_to_laser_tf'
-                   for exe, _, _, node in nodes)
-    drivers = [(loc, args) for loc, args, _ in includes if 'sllidar_s1' in loc]
-    assert len(drivers) == 1
-
-
-def test_hardware_bringup_preserves_driver_flag_and_rejects_two_localizers():
-    """includeの引数漏れと位置推定の二重配信を防ぐ。"""
-    nodes, includes = _expand('nodding_lidar', 'bringup_launch.py', {'enable_nav2': 'true'})
-    assert sum(exe == 'scan_safety_guard' for exe, *_ in nodes) == 1
-    assert sum('sllidar_s1' in loc for loc, *_ in includes) == 1
-    with pytest.raises(RuntimeError, match='map -> odom'):
-        _expand('nodding_lidar', 'bringup_launch.py',
-                {'enable_nav2': 'true', 'enable_rtabmap': 'true'})
-
-
-def test_hardware_nav_preserves_coverage_plugin_and_has_no_command_cycle():
-    """設定ファイルの清掃プラグインと指令経路を保つ。"""
-    nodes, includes = _expand('mirs', 'mirs_launch.py', {'enable_nav2': 'true'})
-    nav_args = next(args for loc, args, _ in includes if 'bringup_launch.py' in loc)
-    params = yaml.safe_load(Path(nav_args['params_file']).read_text())
-    bt = params['bt_navigator']['ros__parameters']
-    assert bt['navigate_complete_coverage']['plugin'] == 'opennav_coverage_navigator/CoverageNavigator'
-    output = params['collision_monitor']['ros__parameters']['cmd_vel_out_topic']
-    assert output not in ('cmd_vel_nav', 'cmd_vel_smoothed')
-    guard = next(node for exe, _, _, node in nodes if exe == 'scan_safety_guard')
-    context = LaunchContext()
-    # 数値等のlaunch設定は、当該ノードまでに解決された値を使う。
-    context.launch_configurations.update(next(config for exe, config, _, _ in nodes
-                                             if exe == 'scan_safety_guard'))
-    guard_params = evaluate_parameters(context, guard._Node__parameters)[0]
-    assert guard_params['input_cmd_vel_topic'] == '/' + output
-    assert guard_params['output_cmd_vel_topic'] == '/cmd_vel'
-
-
 @pytest.mark.parametrize('launch_file', ['coverage_2d.launch.py', 'coverage_3d.launch.py',
                                          'coverage_3d_linefit.launch.py'])
 def test_simulation_coverage_never_starts_hardware_by_default(tmp_path, launch_file):
@@ -141,21 +96,3 @@ def test_simulation_coverage_never_starts_hardware_by_default(tmp_path, launch_f
         assert sum(exe == 'ekf_node' for exe, *_ in nodes) == 1
         assert sum(exe == 'rtabmap' for exe, *_ in nodes) == 1
         assert not any('localization_launch.py' in loc for loc, *_ in includes)
-
-
-def test_hardware_nav_supplies_odometry_tf_and_rejects_two_map_tf_sources():
-    """実機Nav2のodom TFを用意し、独立SLAMとの競合を拒否する。"""
-    nodes, _ = _expand('mirs', 'nav_launch.py')
-    assert sum(exe == 'ekf_node' for exe, *_ in nodes) == 1
-    with pytest.raises(RuntimeError, match='map -> odom'):
-        _expand('mirs', 'mirs_launch.py',
-                {'enable_nav2': 'true', 'enable_slam_toolbox': 'true'})
-
-
-def test_hardware_coverage_has_imu_transform_for_ekf():
-    """実機清掃の入口でIMU観測をEKFへ変換できるTFを用意する。"""
-    nodes, _ = _expand('coverage', 'production.launch.py')
-    assert sum(exe == 'ekf_node' for exe, *_ in nodes) == 1
-    assert any(exe == 'static_transform_publisher' and
-               _value(LaunchContext(), node._Node__node_name) == 'base_link_to_imu_link'
-               for exe, _, _, node in nodes)

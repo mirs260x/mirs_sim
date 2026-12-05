@@ -2,6 +2,8 @@
 
 import os
 
+from simulation.paths import map_path
+
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (
@@ -279,7 +281,7 @@ def _launch_setup(context):
             actions.append(Node(
                 package='nodding_lidar',
                 executable='scan_to_cloud',
-                parameters=[LaunchConfiguration('cloud_config_file')],
+                parameters=[LaunchConfiguration('cloud_config_file'), sim_time],
                 output='screen'))
         # 高さ選別と旋回制限付き蓄積は、段階別のセンサ診断で使う。
         if stage_at_least('filtered') and not use_segmented_icp:
@@ -302,7 +304,6 @@ def _launch_setup(context):
                     get_package_share_directory('nodding_lidar'), 'launch',
                     'matching_cloud_launch.py')),
                 launch_arguments={
-                    'use_sim_time': 'true',
                     'cloud_topic': '/points_icp_filtered',
                     'odometry_topic': '/odometry/filtered',
                     'matching_cloud_topic': '/points_assembled_icp',
@@ -328,7 +329,7 @@ def _launch_setup(context):
                     package='ground_segmentation_ros2',
                     executable='ground_segmentation_ros2_node',
                     name='ground_segmentation',
-                    parameters=[LaunchConfiguration('ground_config_file'), {
+                    parameters=[LaunchConfiguration('ground_config_file'), sim_time, {
                         'lidar_to_ground': -_base_link_height_above_ground(context),
                     }],
                     remappings=[
@@ -342,8 +343,7 @@ def _launch_setup(context):
         sensor_mode = '3d' if is_3d else '2d'
         database_path = os.path.expanduser(_optional_path(
             context, 'database_path',
-            os.path.join(os.path.expanduser('~'), 'ws', 'maps', 'simulation',
-                         f'mirs_gazebo_{sensor_mode}.db')))
+            map_path(f'mirs_gazebo_{sensor_mode}.db')))
         if mapping:
             os.makedirs(os.path.dirname(database_path) or '.', exist_ok=True)
         if (navigation or localization_debug) and not os.path.isfile(database_path):
